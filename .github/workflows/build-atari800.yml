@@ -24,7 +24,19 @@ jobs:
           GH="https://github.com"
           git clone --depth 1 "${GH}/${GITHUB_REPOSITORY}.git" /work/br
 
+      - name: Cache Buildroot toolchain and sysroot
+        id: br-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /work/br/output/host
+            /work/br/output/staging
+          key: gx6605s-br-toolchain-${{ hashFiles('.github/workflows/build-atari800.yml') }}
+          restore-keys: |
+            gx6605s-br-toolchain-
+
       - name: Build GX6605S uClibc-ng toolchain and SDL via Buildroot
+        if: steps.br-cache.outputs.cache-hit != 'true'
         run: |
           export LANG=en_US.UTF-8
           export LC_ALL=en_US.UTF-8
@@ -71,15 +83,16 @@ jobs:
           curl -fSL "${GH}/atari800/atari800/releases/download/ATARI800_7_3_1/atari800-7.3.1-src.tgz" -o atari800-7.3.1-src.tgz
           tar xf atari800-7.3.1-src.tgz
           cd atari800-7.3.1
+          ac_cv_lib_pthread_pthread_create=yes \
           PKG_CONFIG_PATH="$SYSROOT/usr/lib/pkgconfig" \
-          CFLAGS="-O2 -I$SYSROOT/usr/include -I$SYSROOT/usr/include/SDL" \
-          LDFLAGS="-L$SYSROOT/usr/lib -L$SYSROOT/lib" \
+          CFLAGS="-O2 -pthread --sysroot=$SYSROOT -I$SYSROOT/usr/include -I$SYSROOT/usr/include/SDL" \
+          LDFLAGS="-pthread --sysroot=$SYSROOT -L$SYSROOT/usr/lib -L$SYSROOT/lib" \
           LIBS="-lpthread -lm -ldl" \
           ./configure \
             --host="$HOST" \
             --with-video=sdl \
             --with-sound=sdl \
-            --with-sdl-prefix="$SYSROOT/usr"
+            --with-sdl-prefix="$SYSROOT/usr" || { tail -n 60 config.log; exit 1; }
           make -j"$(nproc)"
           cp src/atari800 /work/out/atari800
           "${HOST}-strip" /work/out/atari800
