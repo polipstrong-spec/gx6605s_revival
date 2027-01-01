@@ -21,7 +21,15 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y \
               build-essential git lzip ncurses-dev python unzip bc \
               cpio rsync file wget libssl-dev ca-certificates
-            make csky_gx6605s_br_fbcon_defconfig
+            echo "Dostepne konfiguracje gx6605s:"
+            ls -1 configs/*gx6605s*
+            DEFCONFIG=$(ls configs/*gx6605s*fbcon* 2>/dev/null | head -n 1 || true)
+            if [ -z "$DEFCONFIG" ]; then
+              DEFCONFIG=$(ls configs/*gx6605s*_defconfig | head -n 1)
+            fi
+            TARGET=$(basename "$DEFCONFIG")
+            echo "Uzywam celu: $TARGET"
+            make "$TARGET"
             make -j"$(nproc)"
           '
 
