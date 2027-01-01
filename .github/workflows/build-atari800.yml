@@ -59,7 +59,7 @@ jobs:
             ./configure \
               --host="$HOST" \
               --prefix="$SYSROOT/usr" \
-              --enable-static --disable-shared \
+              --enable-shared --enable-static \
               --disable-video-x11 --disable-video-opengl \
               --disable-pulseaudio --disable-esd --disable-arts --disable-nas \
               --enable-video-fbcon --enable-input-events --enable-input-tslib=no
@@ -73,7 +73,8 @@ jobs:
           cd atari800-7.3.1
           PKG_CONFIG_PATH="$SYSROOT/usr/lib/pkgconfig" \
           CFLAGS="-O2 -I$SYSROOT/usr/include -I$SYSROOT/usr/include/SDL" \
-          LDFLAGS="-static -L$SYSROOT/usr/lib" \
+          LDFLAGS="-L$SYSROOT/usr/lib -L$SYSROOT/lib" \
+          LIBS="-lpthread -lm -ldl" \
           ./configure \
             --host="$HOST" \
             --with-video=sdl \
@@ -82,10 +83,12 @@ jobs:
           make -j"$(nproc)"
           cp src/atari800 /work/out/atari800
           "${HOST}-strip" /work/out/atari800
+          cp -L "$SYSROOT"/usr/lib/libSDL-1.2.so.0 /work/out/ 2>/dev/null || true
+          ls -lh /work/out
           file /work/out/atari800
 
       - name: Upload Atari800 binary
         uses: actions/upload-artifact@v4
         with:
           name: atari800-gx6605s-fbcon
-          path: /work/out/atari800
+          path: /work/out
