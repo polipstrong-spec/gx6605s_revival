@@ -6,8 +6,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: ubuntu:16.04
     steps:
       - name: Pobierz zrodla forka
         uses: actions/checkout@v4
@@ -15,18 +13,17 @@ jobs:
           path: src
           submodules: recursive
 
-      - name: Zainstaluj zaleznosci
+      - name: Zbuduj obraz HDMI fbcon w kontenerze Ubuntu 16.04
         run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y \
-            git build-essential bc cpio unzip rsync file wget python \
-            libncurses5-dev libssl-dev ca-certificates
-
-      - name: Zbuduj obraz HDMI fbcon
-        run: |
-          cd src
-          make csky_gx6605s_br_fbcon_defconfig
-          make -j"$(nproc)"
+          docker run --rm -v "${{ github.workspace }}/src:/src" -w /src ubuntu:16.04 bash -lc '
+            set -e
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y \
+              build-essential git lzip ncurses-dev python unzip bc \
+              cpio rsync file wget libssl-dev ca-certificates
+            make csky_gx6605s_br_fbcon_defconfig
+            make -j"$(nproc)"
+          '
 
       - name: Zapisz wynikowy obraz
         uses: actions/upload-artifact@v4
