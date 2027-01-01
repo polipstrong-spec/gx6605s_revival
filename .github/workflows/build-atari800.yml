@@ -24,19 +24,7 @@ jobs:
           GH="https://github.com"
           git clone --depth 1 "${GH}/${GITHUB_REPOSITORY}.git" /work/br
 
-      - name: Cache Buildroot toolchain and sysroot
-        id: br-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            /work/br/output/host
-            /work/br/output/staging
-          key: gx6605s-br-toolchain-${{ hashFiles('.github/workflows/build-atari800.yml') }}
-          restore-keys: |
-            gx6605s-br-toolchain-
-
       - name: Build GX6605S uClibc-ng toolchain and SDL via Buildroot
-        if: steps.br-cache.outputs.cache-hit != 'true'
         run: |
           export LANG=en_US.UTF-8
           export LC_ALL=en_US.UTF-8
