@@ -1,1 +1,78 @@
-GH="https://github.com
+name: Build Atari800 for GX6605S (C-SKY fbcon)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential git wget curl tar gzip bzip2 xz-utils unzip \
+            bc cpio file rsync python3 autoconf automake libtool pkg-config \
+            bison flex texinfo gawk gettext patch ncurses-dev
+
+      - name: Build C-SKY ABIv1 uClibc-ng toolchain (GX6605S / CK610)
+        run: |
+          GH="https://github.com"
+          mkdir -p "$HOME/work"
+          cd "$HOME/work"
+          git clone --depth 1 "${GH}/c-sky/toolchain-build.git"
+          cd toolchain-build
+          git submodule update --init --depth 1 || true
+          chmod +x build-csky-gcc.py
+          ./build-csky-gcc.py --abi=abiv1 --tos=linux --libc=uclibc-ng --no-multilib --init
+          ./build-csky-gcc.py --abi=abiv1 --tos=linux --libc=uclibc-ng --no-multilib --jobs=-1
+
+      - name: Cross-compile SDL 1.2 (fbcon) and Atari800 7.3.1
+        run: |
+          set -e
+          GH="https://github.com"
+          TC_BIN=$(dirname "$(find "$HOME/work" -name 'csky-*-linux-gcc' | head -n 1)")
+          HOST=$(basename "$TC_BIN"/csky-*-linux-gcc | sed 's/-gcc$//')
+          SYSROOT="$HOME/work/sysroot"
+          mkdir -p "$SYSROOT" "$HOME/work/src" "$HOME/work/out"
+          export PATH="$TC_BIN:$PATH"
+
+          cd "$HOME/work/src"
+          wget -q "${GH}/libsdl-org/SDL-1.2/archive/refs/tags/release-1.2.15.tar.gz" -O sdl12.tar.gz
+          tar xf sdl12.tar.gz
+          cd SDL-1.2-release-1.2.15
+          ./autogen.sh
+          ./configure \
+            --host="$HOST" \
+            --prefix="$SYSROOT" \
+            --enable-static --disable-shared \
+            --disable-video-x11 --disable-video-opengl \
+            --disable-pulseaudio --disable-esd --disable-arts --disable-nas \
+            --enable-video-fbcon --enable-input-events --enable-input-tslib=no
+          make -j"$(nproc)"
+          make install
+
+          cd "$HOME/work/src"
+          wget -q "${GH}/atari800/atari800/releases/download/ATARI800_7_3_1/atari800-7.3.1-src.tgz" -O atari800-7.3.1-src.tgz
+          tar xf atari800-7.3.1-src.tgz
+          cd atari800-7.3.1
+          PKG_CONFIG_PATH="$SYSROOT/lib/pkgconfig" \
+          CFLAGS="-O2 -I$SYSROOT/include -I$SYSROOT/include/SDL" \
+          LDFLAGS="-static -L$SYSROOT/lib" \
+          ./configure \
+            --host="$HOST" \
+            --with-video=sdl \
+            --with-sound=sdl \
+            --with-sdl-prefix="$SYSROOT"
+          make -j"$(nproc)"
+          cp src/atari800 "$HOME/work/out/atari800"
+          "${HOST}-strip" "$HOME/work/out/atari800"
+          file "$HOME/work/out/atari800"
+
+      - name: Upload Atari800 binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: atari800-gx6605s-fbcon
+          path: ~/work/out/atari800
+
