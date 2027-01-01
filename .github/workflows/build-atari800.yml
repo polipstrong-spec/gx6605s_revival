@@ -26,7 +26,10 @@ jobs:
       - name: Build GX6605S uClibc-ng toolchain and SDL via Buildroot
         run: |
           cd /work/br
-          make csky_gx6605s_br_fbcon_defconfig
+          ls -la configs/*6605* configs/*csky* 2>/dev/null || ls configs | head -n 40
+          DEF=$(ls configs/*6605*fbcon* configs/*fbcon* configs/*6605* 2>/dev/null | head -n 1)
+          echo "Using defconfig: $DEF"
+          make "$(basename "$DEF")"
           make -j"$(nproc)"
 
       - name: Cross-compile Atari800 7.3.1 (fbcon)
