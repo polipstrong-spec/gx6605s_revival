@@ -16,7 +16,8 @@ jobs:
           apt-get install -y \
             build-essential git wget curl tar gzip bzip2 xz-utils unzip \
             lzip ncurses-dev python bc cpio file rsync autoconf automake \
-            libtool pkg-config ca-certificates
+            libtool pkg-config ca-certificates locales
+          locale-gen en_US.UTF-8
 
       - name: Checkout repository
         run: |
@@ -25,8 +26,10 @@ jobs:
 
       - name: Build GX6605S uClibc-ng toolchain and SDL via Buildroot
         run: |
+          export LANG=en_US.UTF-8
+          export LC_ALL=en_US.UTF-8
+          export FORCE_UNSAFE_CONFIGURE=1
           cd /work/br
-          ls -la configs/*6605* configs/*csky* 2>/dev/null || ls configs | head -n 40
           DEF=$(ls configs/*6605*fbcon* configs/*fbcon* configs/*6605* 2>/dev/null | head -n 1)
           echo "Using defconfig: $DEF"
           make "$(basename "$DEF")"
@@ -35,6 +38,9 @@ jobs:
       - name: Cross-compile Atari800 7.3.1 (fbcon)
         run: |
           set -e
+          export LANG=en_US.UTF-8
+          export LC_ALL=en_US.UTF-8
+          export FORCE_UNSAFE_CONFIGURE=1
           GH="https://github.com"
           HOST_DIR="/work/br/output/host"
           SYSROOT="/work/br/output/staging"
@@ -44,6 +50,23 @@ jobs:
           export PATH="$TC_BIN:$PATH"
 
           mkdir -p /work/src /work/out
+          if [ ! -f "$SYSROOT/usr/include/SDL/SDL.h" ]; then
+            cd /work/src
+            curl -fSL "${GH}/libsdl-org/SDL-1.2/archive/refs/tags/release-1.2.15.tar.gz" -o sdl12.tar.gz
+            tar xf sdl12.tar.gz
+            cd SDL-1.2-release-1.2.15
+            ./autogen.sh
+            ./configure \
+              --host="$HOST" \
+              --prefix="$SYSROOT/usr" \
+              --enable-static --disable-shared \
+              --disable-video-x11 --disable-video-opengl \
+              --disable-pulseaudio --disable-esd --disable-arts --disable-nas \
+              --enable-video-fbcon --enable-input-events --enable-input-tslib=no
+            make -j"$(nproc)"
+            make install
+          fi
+
           cd /work/src
           curl -fSL "${GH}/atari800/atari800/releases/download/ATARI800_7_3_1/atari800-7.3.1-src.tgz" -o atari800-7.3.1-src.tgz
           tar xf atari800-7.3.1-src.tgz
