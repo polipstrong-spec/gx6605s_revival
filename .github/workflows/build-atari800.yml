@@ -46,7 +46,8 @@ jobs:
           SYSROOT="/work/br/output/staging"
           TC_BIN="$HOST_DIR/usr/bin"
           [ -d "$TC_BIN" ] || TC_BIN="$HOST_DIR/bin"
-          HOST=$(basename "$(ls "$TC_BIN"/csky-*-linux-gcc | head -n 1)" | sed 's/-gcc$//')
+          CC_PATH=$(ls "$TC_BIN"/csky-*-linux-gcc | grep -v 'br-real' | head -n 1)
+          HOST=$(basename "$CC_PATH" | sed 's/-gcc$//')
           export PATH="$TC_BIN:$PATH"
 
           mkdir -p /work/src /work/out
@@ -56,6 +57,7 @@ jobs:
             tar xf sdl12.tar.gz
             cd SDL-1.2-release-1.2.15
             ./autogen.sh
+            CC="$CC_PATH" \
             ./configure \
               --host="$HOST" \
               --prefix="$SYSROOT/usr" \
@@ -71,16 +73,14 @@ jobs:
           curl -fSL "${GH}/atari800/atari800/releases/download/ATARI800_7_3_1/atari800-7.3.1-src.tgz" -o atari800-7.3.1-src.tgz
           tar xf atari800-7.3.1-src.tgz
           cd atari800-7.3.1
-          ac_cv_lib_pthread_pthread_create=yes \
+          CC="$CC_PATH" \
           PKG_CONFIG_PATH="$SYSROOT/usr/lib/pkgconfig" \
-          CFLAGS="-O2 -pthread --sysroot=$SYSROOT -I$SYSROOT/usr/include -I$SYSROOT/usr/include/SDL" \
-          LDFLAGS="-pthread --sysroot=$SYSROOT -L$SYSROOT/usr/lib -L$SYSROOT/lib" \
-          LIBS="-lpthread -lm -ldl" \
+          CFLAGS="-O2 -I$SYSROOT/usr/include/SDL" \
           ./configure \
             --host="$HOST" \
             --with-video=sdl \
             --with-sound=sdl \
-            --with-sdl-prefix="$SYSROOT/usr" || { tail -n 60 config.log; exit 1; }
+            --with-sdl-prefix="$SYSROOT/usr" || { grep -n -C 5 -E "error:|cannot |not found" config.log | tail -n 50; exit 1; }
           make -j"$(nproc)"
           cp src/atari800 /work/out/atari800
           "${HOST}-strip" /work/out/atari800
@@ -89,7 +89,7 @@ jobs:
           file /work/out/atari800
 
       - name: Upload Atari800 binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v3
         with:
           name: atari800-gx6605s-fbcon
           path: /work/out
