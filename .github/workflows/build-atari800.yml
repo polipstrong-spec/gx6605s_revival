@@ -67,6 +67,7 @@ jobs:
               curl -fSL "${GH}/atari800/atari800/releases/download/ATARI800_7_3_1/atari800-7.3.1-src.tgz" -o atari800-7.3.1-src.tgz
               tar xf atari800-7.3.1-src.tgz
               cd atari800-7.3.1
+              ac_cv_lib_pthread_pthread_create=yes \
               CC="$CC_PATH" \
               PKG_CONFIG_PATH="$SYSROOT/usr/lib/pkgconfig" \
               CFLAGS="-O2 -I$SYSROOT/usr/include/SDL" \
@@ -74,7 +75,7 @@ jobs:
                 --host="$HOST" \
                 --with-video=sdl \
                 --with-sound=sdl \
-                --with-sdl-prefix="$SYSROOT/usr" || { grep -n -C 5 -E "error:|cannot |not found" config.log | tail -n 50; exit 1; }
+                --with-sdl-prefix="$SYSROOT/usr" || { tail -n 50 config.log; exit 1; }
               make -j"$(nproc)"
               cp src/atari800 /out/atari800
               "${HOST}-strip" /out/atari800
