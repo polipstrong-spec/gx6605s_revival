@@ -38,7 +38,9 @@ jobs:
 
               HOST_DIR="/work/br/output/host"
               SYSROOT="/work/br/output/staging"
-              CC_PATH=$(find "$HOST_DIR" -type f -name "csky-*gcc" ! -name "*br-real*" | head -n 1)
+              ls -la "$HOST_DIR/bin" "$HOST_DIR/usr/bin" 2>/dev/null || true
+              CC_PATH=$(find "$HOST_DIR" \( -type f -o -type l \) -name "csky-*gcc" ! -name "*br-real*" | head -n 1)
+              echo "Detected CC_PATH=$CC_PATH"
               test -n "$CC_PATH"
               TC_BIN=$(dirname "$CC_PATH")
               HOST=$(basename "$CC_PATH" | sed "s/-gcc$//")
