@@ -38,10 +38,11 @@ jobs:
 
               HOST_DIR="/work/br/output/host"
               SYSROOT="/work/br/output/staging"
-              TC_BIN="$HOST_DIR/usr/bin"
-              [ -d "$TC_BIN" ] || TC_BIN="$HOST_DIR/bin"
-              CC_PATH=$(ls "$TC_BIN"/csky-*-linux-gcc | grep -v "br-real" | head -n 1)
+              CC_PATH=$(find "$HOST_DIR" -type f -name "csky-*gcc" ! -name "*br-real*" | head -n 1)
+              test -n "$CC_PATH"
+              TC_BIN=$(dirname "$CC_PATH")
               HOST=$(basename "$CC_PATH" | sed "s/-gcc$//")
+              echo "Found cross-compiler: $CC_PATH (HOST=$HOST)"
               export PATH="$TC_BIN:$PATH"
 
               mkdir -p /work/src
@@ -52,6 +53,9 @@ jobs:
                 cd SDL-1.2-release-1.2.15
                 ./autogen.sh
                 CC="$CC_PATH" \
+                LD="${TC_BIN}/${HOST}-ld" \
+                AR="${TC_BIN}/${HOST}-ar" \
+                RANLIB="${TC_BIN}/${HOST}-ranlib" \
                 ./configure \
                   --host="$HOST" \
                   --prefix="$SYSROOT/usr" \
@@ -67,18 +71,21 @@ jobs:
               curl -fSL "${GH}/atari800/atari800/releases/download/ATARI800_7_3_1/atari800-7.3.1-src.tgz" -o atari800-7.3.1-src.tgz
               tar xf atari800-7.3.1-src.tgz
               cd atari800-7.3.1
-              ac_cv_lib_pthread_pthread_create=yes \
               CC="$CC_PATH" \
+              LD="${TC_BIN}/${HOST}-ld" \
+              AR="${TC_BIN}/${HOST}-ar" \
+              RANLIB="${TC_BIN}/${HOST}-ranlib" \
               PKG_CONFIG_PATH="$SYSROOT/usr/lib/pkgconfig" \
               CFLAGS="-O2 -I$SYSROOT/usr/include/SDL" \
+              LIBS="-lm" \
               ./configure \
                 --host="$HOST" \
                 --with-video=sdl \
                 --with-sound=sdl \
-                --with-sdl-prefix="$SYSROOT/usr" || { tail -n 50 config.log; exit 1; }
+                --with-sdl-prefix="$SYSROOT/usr"
               make -j"$(nproc)"
               cp src/atari800 /out/atari800
-              "${HOST}-strip" /out/atari800
+              "${TC_BIN}/${HOST}-strip" /out/atari800
               cp -L "$SYSROOT"/usr/lib/libSDL-1.2.so.0 /out/ 2>/dev/null || true
               ls -lh /out
               file /out/atari800
