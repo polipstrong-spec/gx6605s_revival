@@ -7,89 +7,84 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 120
-    container:
-      image: ubuntu:16.04
     steps:
-      - name: Install build dependencies
+      - name: Build GX6605S toolchain, SDL and Atari800 inside ubuntu:16.04
+        env:
+          REPO: ${{ github.repository }}
         run: |
-          apt-get update
-          apt-get install -y \
-            build-essential git wget curl tar gzip bzip2 xz-utils unzip \
-            lzip ncurses-dev python bc cpio file rsync autoconf automake \
-            libtool pkg-config ca-certificates locales
-          locale-gen en_US.UTF-8
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          docker run --rm \
+            -e REPO="$REPO" \
+            -e LANG=en_US.UTF-8 \
+            -e LC_ALL=en_US.UTF-8 \
+            -e FORCE_UNSAFE_CONFIGURE=1 \
+            -v "$GITHUB_WORKSPACE/out:/out" \
+            ubuntu:16.04 bash -lc '
+              set -e
+              apt-get update
+              apt-get install -y \
+                build-essential git wget curl tar gzip bzip2 xz-utils unzip \
+                lzip ncurses-dev python bc cpio file rsync autoconf automake \
+                libtool pkg-config ca-certificates locales
+              locale-gen en_US.UTF-8
 
-      - name: Checkout repository
-        run: |
-          GH="https://github.com"
-          git clone --depth 1 "${GH}/${GITHUB_REPOSITORY}.git" /work/br
+              GH="https://github.com"
+              git clone --depth 1 "${GH}/${REPO}.git" /work/br
+              cd /work/br
+              DEF=$(ls configs/*6605*fbcon* configs/*fbcon* configs/*6605* 2>/dev/null | head -n 1)
+              echo "Using defconfig: $DEF"
+              make "$(basename "$DEF")"
+              make -j"$(nproc)"
 
-      - name: Build GX6605S uClibc-ng toolchain and SDL via Buildroot
-        run: |
-          export LANG=en_US.UTF-8
-          export LC_ALL=en_US.UTF-8
-          export FORCE_UNSAFE_CONFIGURE=1
-          cd /work/br
-          DEF=$(ls configs/*6605*fbcon* configs/*fbcon* configs/*6605* 2>/dev/null | head -n 1)
-          echo "Using defconfig: $DEF"
-          make "$(basename "$DEF")"
-          make -j"$(nproc)"
+              HOST_DIR="/work/br/output/host"
+              SYSROOT="/work/br/output/staging"
+              TC_BIN="$HOST_DIR/usr/bin"
+              [ -d "$TC_BIN" ] || TC_BIN="$HOST_DIR/bin"
+              CC_PATH=$(ls "$TC_BIN"/csky-*-linux-gcc | grep -v "br-real" | head -n 1)
+              HOST=$(basename "$CC_PATH" | sed "s/-gcc$//")
+              export PATH="$TC_BIN:$PATH"
 
-      - name: Cross-compile Atari800 7.3.1 (fbcon)
-        run: |
-          set -e
-          export LANG=en_US.UTF-8
-          export LC_ALL=en_US.UTF-8
-          export FORCE_UNSAFE_CONFIGURE=1
-          GH="https://github.com"
-          HOST_DIR="/work/br/output/host"
-          SYSROOT="/work/br/output/staging"
-          TC_BIN="$HOST_DIR/usr/bin"
-          [ -d "$TC_BIN" ] || TC_BIN="$HOST_DIR/bin"
-          CC_PATH=$(ls "$TC_BIN"/csky-*-linux-gcc | grep -v 'br-real' | head -n 1)
-          HOST=$(basename "$CC_PATH" | sed 's/-gcc$//')
-          export PATH="$TC_BIN:$PATH"
+              mkdir -p /work/src
+              if [ ! -f "$SYSROOT/usr/include/SDL/SDL.h" ]; then
+                cd /work/src
+                curl -fSL "${GH}/libsdl-org/SDL-1.2/archive/refs/tags/release-1.2.15.tar.gz" -o sdl12.tar.gz
+                tar xf sdl12.tar.gz
+                cd SDL-1.2-release-1.2.15
+                ./autogen.sh
+                CC="$CC_PATH" \
+                ./configure \
+                  --host="$HOST" \
+                  --prefix="$SYSROOT/usr" \
+                  --enable-shared --enable-static \
+                  --disable-video-x11 --disable-video-opengl \
+                  --disable-pulseaudio --disable-esd --disable-arts --disable-nas \
+                  --enable-video-fbcon --enable-input-events --enable-input-tslib=no
+                make -j"$(nproc)"
+                make install
+              fi
 
-          mkdir -p /work/src /work/out
-          if [ ! -f "$SYSROOT/usr/include/SDL/SDL.h" ]; then
-            cd /work/src
-            curl -fSL "${GH}/libsdl-org/SDL-1.2/archive/refs/tags/release-1.2.15.tar.gz" -o sdl12.tar.gz
-            tar xf sdl12.tar.gz
-            cd SDL-1.2-release-1.2.15
-            ./autogen.sh
-            CC="$CC_PATH" \
-            ./configure \
-              --host="$HOST" \
-              --prefix="$SYSROOT/usr" \
-              --enable-shared --enable-static \
-              --disable-video-x11 --disable-video-opengl \
-              --disable-pulseaudio --disable-esd --disable-arts --disable-nas \
-              --enable-video-fbcon --enable-input-events --enable-input-tslib=no
-            make -j"$(nproc)"
-            make install
-          fi
-
-          cd /work/src
-          curl -fSL "${GH}/atari800/atari800/releases/download/ATARI800_7_3_1/atari800-7.3.1-src.tgz" -o atari800-7.3.1-src.tgz
-          tar xf atari800-7.3.1-src.tgz
-          cd atari800-7.3.1
-          CC="$CC_PATH" \
-          PKG_CONFIG_PATH="$SYSROOT/usr/lib/pkgconfig" \
-          CFLAGS="-O2 -I$SYSROOT/usr/include/SDL" \
-          ./configure \
-            --host="$HOST" \
-            --with-video=sdl \
-            --with-sound=sdl \
-            --with-sdl-prefix="$SYSROOT/usr" || { grep -n -C 5 -E "error:|cannot |not found" config.log | tail -n 50; exit 1; }
-          make -j"$(nproc)"
-          cp src/atari800 /work/out/atari800
-          "${HOST}-strip" /work/out/atari800
-          cp -L "$SYSROOT"/usr/lib/libSDL-1.2.so.0 /work/out/ 2>/dev/null || true
-          ls -lh /work/out
-          file /work/out/atari800
+              cd /work/src
+              curl -fSL "${GH}/atari800/atari800/releases/download/ATARI800_7_3_1/atari800-7.3.1-src.tgz" -o atari800-7.3.1-src.tgz
+              tar xf atari800-7.3.1-src.tgz
+              cd atari800-7.3.1
+              CC="$CC_PATH" \
+              PKG_CONFIG_PATH="$SYSROOT/usr/lib/pkgconfig" \
+              CFLAGS="-O2 -I$SYSROOT/usr/include/SDL" \
+              ./configure \
+                --host="$HOST" \
+                --with-video=sdl \
+                --with-sound=sdl \
+                --with-sdl-prefix="$SYSROOT/usr" || { grep -n -C 5 -E "error:|cannot |not found" config.log | tail -n 50; exit 1; }
+              make -j"$(nproc)"
+              cp src/atari800 /out/atari800
+              "${HOST}-strip" /out/atari800
+              cp -L "$SYSROOT"/usr/lib/libSDL-1.2.so.0 /out/ 2>/dev/null || true
+              ls -lh /out
+              file /out/atari800
+            '
 
       - name: Upload Atari800 binary
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: atari800-gx6605s-fbcon
-          path: /work/out
+          path: out
