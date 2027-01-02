@@ -38,7 +38,6 @@ jobs:
 
               HOST_DIR="/work/br/output/host"
               SYSROOT="/work/br/output/staging"
-              ls -la "$HOST_DIR/bin" "$HOST_DIR/usr/bin" 2>/dev/null || true
               CC_PATH=$(find "$HOST_DIR" \( -type f -o -type l \) -name "csky-*gcc" ! -name "*br-real*" | head -n 1)
               echo "Detected CC_PATH=$CC_PATH"
               test -n "$CC_PATH"
@@ -54,6 +53,8 @@ jobs:
                 tar xf sdl12.tar.gz
                 cd SDL-1.2-release-1.2.15
                 ./autogen.sh
+                find . -name "config.sub" -exec cp -f /work/br/support/gnuconfig/config.sub {} \;
+                find . -name "config.guess" -exec cp -f /work/br/support/gnuconfig/config.guess {} \;
                 CC="$CC_PATH" \
                 LD="${TC_BIN}/${HOST}-ld" \
                 AR="${TC_BIN}/${HOST}-ar" \
@@ -73,6 +74,8 @@ jobs:
               curl -fSL "${GH}/atari800/atari800/releases/download/ATARI800_7_3_1/atari800-7.3.1-src.tgz" -o atari800-7.3.1-src.tgz
               tar xf atari800-7.3.1-src.tgz
               cd atari800-7.3.1
+              find . -name "config.sub" -exec cp -f /work/br/support/gnuconfig/config.sub {} \;
+              find . -name "config.guess" -exec cp -f /work/br/support/gnuconfig/config.guess {} \;
               CC="$CC_PATH" \
               LD="${TC_BIN}/${HOST}-ld" \
               AR="${TC_BIN}/${HOST}-ar" \
